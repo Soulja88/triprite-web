@@ -15,6 +15,8 @@ export default function Booked() {
   const { user } = useAuth() || {}
   const [b, setB] = useState(state?.booking || null)
   const [err, setErr] = useState(null)
+  const [emails, setEmails] = useState(false)
+  useEffect(() => { api('/v1/config').then((c) => setEmails(!!c.confirmationEmails)).catch(() => {}) }, [])
   useEffect(() => { if (id && !b) api(`/v1/bookings/${encodeURIComponent(id)}`).then(setB).catch(setErr) }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!id) return <div className="container page-body narrow"><h1>Nothing to show</h1><Link className="btn" to="/trips">Go to My trips</Link></div>
@@ -28,7 +30,7 @@ export default function Booked() {
             <img src={asset('images/mascot-megaphone.webp')} alt="" width="120" height="190" />
             <div>
               <h1>You're booked!</h1>
-              <p className="muted">We sent a confirmation to {b.contactEmail}. Save your booking reference.</p>
+              <p className="muted">{emails ? `We sent a confirmation to ${b.contactEmail}. ` : ''}Save your booking reference. You can look this trip up any time with the reference and a traveler's last name.</p>
             </div>
           </div>
           <TripView booking={b} onChanged={setB} printable />

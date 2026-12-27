@@ -38,7 +38,7 @@ export default function TripView({ booking: b, onChanged, printable = false }) {
           {it ? <Itinerary offer={it} /> : <p className="muted">Flight details are not available.</p>}
           <h3>Travelers</h3>
           <ul className="plain">{(b.passengers || []).map((p, i) => <li key={i}>{[p.title && p.title.charAt(0).toUpperCase() + p.title.slice(1), p.givenName, p.familyName].filter(Boolean).join(' ')}</li>)}</ul>
-          {b.contactEmail && <p className="muted small">Confirmation sent to {b.contactEmail}</p>}
+          {b.contactEmail && <p className="muted small">Contact email: {b.contactEmail}</p>}
         </div>
         <div className="panel">
           <h2>Receipt</h2>

@@ -18,7 +18,7 @@ const MESSAGES = {
   rate_limited: 'That was a lot of requests in a short time. Please wait a moment and try again.',
   too_many_attempts: 'Too many tries. Please wait 15 minutes and try again.',
   invalid_search: 'Check your airports and date and try again.',
-  offer_expired: 'This fare is no longer available. Search again to see current prices.',
+  offer_expired: 'This fare is no longer available. If your card shows a pending charge, it is released automatically and nothing is taken. Search again to see current prices.',
   price_changed: 'The airline changed this price. Please review the new total.',
   checkout_changed: 'Your cart changed while you were paying. Nothing was charged. Please review and try again.',
   card_declined: 'Your card was declined. You have not been charged. Try another card.',
