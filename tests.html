@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Triprite website checks</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; background: #f7f9fd; color: #192242; margin: 0; padding: 24px; }
+  main { max-width: 820px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; } .muted { color: #5b6478; }
+  .box { background: #fff; border-radius: 16px; padding: 18px; margin: 16px 0; box-shadow: 0 4px 16px rgba(25,34,66,.07); }
+  label { display: block; font-weight: 700; margin: 8px 0 4px; }
+  input[type=text] { width: 100%; padding: 10px 12px; border: 1.5px solid #e3eaf4; border-radius: 10px; font: inherit; }
+  button { background: #2273d1; color: #fff; border: 0; border-radius: 999px; padding: 12px 24px; font: inherit; font-weight: 700; cursor: pointer; margin-top: 12px; }
+  button:disabled { opacity: .5; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: 10px 0; border-bottom: 1px solid #e3eaf4; display: flex; gap: 12px; }
+  li:last-child { border: 0; } .tag { font-weight: 800; min-width: 54px; }
+  .pass .tag { color: #17663a; } .fail .tag { color: #b3261e; } .skip .tag { color: #8a6d00; } .run .tag { color: #5b6478; }
+  small { display: block; color: #5b6478; word-break: break-word; }
+  #sum { font-weight: 800; font-size: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Triprite website checks</h1>
+  <p class="muted">A private page for testing the site and its server. It changes nothing unless you tick the booking box, and then only in test mode.</p>
+  <div class="box">
+    <label for="api">Server address</label>
+    <input type="text" id="api" placeholder="https://your-server-address">
+    <label><input type="checkbox" id="book"> Also book a test trip (works only when the server uses pretend payments)</label>
+    <button id="go">Run checks</button>
+  </div>
+  <div class="box"><p id="sum" aria-live="polite">Not run yet.</p><ul id="out"></ul></div>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var qs = new URLSearchParams(location.search);
+  $('api').value = (qs.get('api') || localStorage.getItem('triprite.testApi') || 'http://localhost:8080');
+  var counts;
+  function row(status, name, detail) {
+    var li = document.createElement('li'); li.className = status;
+    li.innerHTML = '<span class="tag"></span><div><strong></strong><small></small></div>';
+    li.querySelector('.tag').textContent = { pass: 'PASS', fail: 'FAIL', skip: 'SKIP', run: '...' }[status];
+    li.querySelector('strong').textContent = name; li.querySelector('small').textContent = detail || '';
+    $('out').appendChild(li); return li;
+  }
+  async function check(name, fn) {
+    var li = row('run', name);
+    try {
+      var r = await fn();
+      if (r && r.skip) { li.className = 'skip'; li.querySelector('.tag').textContent = 'SKIP'; li.querySelector('small').textContent = r.skip; counts.skip++; return null; }
+      li.className = 'pass'; li.querySelector('.tag').textContent = 'PASS'; li.querySelector('small').textContent = (r && r.note) || ''; counts.pass++; return r;
+    } catch (e) { li.className = 'fail'; li.querySelector('.tag').textContent = 'FAIL'; li.querySelector('small').textContent = e.message; counts.fail++; return null; }
+  }
+  function assert(c, m) { if (!c) throw new Error(m); }
+  async function call(base, path, o) {
+    o = o || {};
+    var res = await fetch(base + path, { method: o.method || 'GET', credentials: 'include', headers: Object.assign({ 'Content-Type': 'application/json', 'X-Triprite-Client': 'web' }, o.headers || {}), body: o.body ? JSON.stringify(o.body) : undefined });
+    var data = null; try { data = await res.json(); } catch (e) {}
+    return { status: res.status, data: data, headers: res.headers };
+  }
+  $('go').onclick = async function () {
+    var base = $('api').value.trim().replace(/\/$/, ''); localStorage.setItem('triprite.testApi', base);
+    $('out').innerHTML = ''; counts = { pass: 0, fail: 0, skip: 0 }; $('go').disabled = true; $('sum').textContent = 'Running...';
+    var date = new Date(Date.now() + 45 * 864e5).toISOString().slice(0, 10);
+    var offer, cfg;
+
+    await check('This site: logo and mascot images load', async function () {
+      for (var f of ['images/logo.png', 'images/mascot-map.webp']) { var r = await fetch(f); assert(r.ok, f + ' returned ' + r.status); }
+    });
+    await check('This site: home page loads and is searchable', async function () {
+      var t = await (await fetch('/')).text(); assert(/<title>Triprite/.test(t), 'No Triprite title'); assert(!/noindex/.test(t), 'Home page is hidden from search engines');
+    });
+    await check('This site: robots.txt exists', async function () { var r = await fetch('/robots.txt'); assert(r.ok, 'status ' + r.status); });
+    await check('This site: a made-up address shows the app, not a server error', async function () { var r = await fetch('/flights/details'); assert(r.ok, 'status ' + r.status + '. The SPA fallback rule (.htaccess) may be missing.'); });
+    await check('Server: health', async function () { var r = await call(base, '/health'); assert(r.status === 200 && r.data.ok, 'status ' + r.status); assert(r.data.liveMoney === false, 'LIVE MONEY IS ON'); return { note: 'payments: ' + r.data.payments + ', real money: off' }; });
+    cfg = await check('Server: config for the website', async function () { var r = await call(base, '/v1/config'); assert(r.status === 200, 'status ' + r.status + ' (CORS blocked? WEB_ORIGINS must include ' + location.origin + ')'); if (r.data.payments === 'stripe') assert(/^pk_test_/.test(r.data.publishableKey || ''), 'Stripe is on but no pk_test_ publishable key is set'); return { note: 'payments: ' + r.data.payments, data: r.data }; });
+    await check('Server: answers this website (CORS) and sends no-store', async function () { var r = await call(base, '/v1/config'); assert((r.headers.get('cache-control') || '').indexOf('no-store') >= 0, 'cache-control no-store missing'); });
+    await check('Server: signed-out visitor is not an error', async function () { var r = await call(base, '/v1/session'); assert(r.status === 200 && r.data.user === null, 'status ' + r.status); });
+    await check('Server: My trips needs a session', async function () { var r = await call(base, '/v1/bookings'); assert(r.status === 401, 'expected 401, got ' + r.status); });
+    await check('Server: bad search is rejected politely', async function () { var r = await call(base, '/v1/flights/search', { method: 'POST', body: { origin: 'x' } }); assert(r.status === 400 && r.data.code === 'invalid_search', 'status ' + r.status); });
+    offer = await check('Flights: search LAX to LAS in 45 days', async function () {
+      var r = await call(base, '/v1/flights/search', { method: 'POST', body: { origin: 'LAX', destination: 'LAS', departureDate: date, adults: 1 } });
+      assert(r.status === 200, 'status ' + r.status + ' ' + JSON.stringify(r.data)); assert(r.data.offers.length > 0, 'no flights returned');
+      var o = r.data.offers.slice().sort(function (a, b) { return a.totalCents - b.totalCents; })[0];
+      assert(o.totalCents > 0 && o.bookingFeeCents > 0, 'price or booking fee missing'); assert(o.passengerIds.length === 1, 'passenger ids missing');
+      return { note: r.data.offers.length + ' flights, cheapest $' + (o.totalCents / 100).toFixed(2) + ' incl. $' + (o.bookingFeeCents / 100).toFixed(2) + ' fee', offer: o };
+    });
+    var o = offer && offer.offer;
+    if (o) {
+      await check('Flights: re-pricing a chosen flight', async function () { var r = await call(base, '/v1/flights/offers/' + o.offerId); assert(r.status === 200 || (r.status === 409 && r.data.code === 'price_changed'), 'status ' + r.status + ' ' + JSON.stringify(r.data)); });
+      await check('Flights: bags and seat maps respond', async function () { var b = await call(base, '/v1/flights/offers/' + o.offerId + '/bags'); var s = await call(base, '/v1/flights/offers/' + o.offerId + '/seat-maps'); assert(b.status === 200 && s.status === 200, 'bags ' + b.status + ', seats ' + s.status); return { note: b.data.length + ' bag options, ' + (s.data[0] ? s.data[0].rows.length : 0) + ' seat rows' }; });
+      await check('Payment: checkout total adds up', async function () {
+        var r = await call(base, '/v1/checkout/intent', { method: 'POST', body: { offerId: o.offerId, serviceIds: [] } });
+        assert(r.status === 200, 'status ' + r.status + ' ' + JSON.stringify(r.data)); assert(r.data.clientSecret, 'no client secret');
+        assert(r.data.totalCents === o.totalCents, 'checkout total ' + r.data.totalCents + ' differs from the price shown ' + o.totalCents);
+        assert(r.data.flightCents + r.data.bookingFeeCents + r.data.extrasCents === r.data.totalCents, 'breakdown does not add up');
+      });
+    } else { row('skip', 'Flight checks after search', 'Skipped because the search failed.'); }
+
+    var wantBook = $('book').checked;
+    await check('Booking: test booking, double submit, find by reference', async function () {
+      if (!wantBook) return { skip: 'Tick the box above to run this.' };
+      if (!cfg || cfg.data.payments !== 'mock') return { skip: 'Server uses Stripe. A real test card has to be entered by hand on the checkout page.' };
+      if (!o) return { skip: 'No flight to book.' };
+      var key = 'test-' + Math.random().toString(16).slice(2);
+      var intent = await call(base, '/v1/checkout/intent', { method: 'POST', body: { offerId: o.offerId } });
+      var body = { offerId: o.offerId, paymentIntentId: intent.data.intentId, passengers: [{ passengerId: o.passengerIds[0], title: 'mr', givenName: 'Test', familyName: 'Traveler', bornOn: '1990-01-01', gender: 'm', email: 'test@example.com', phoneNumber: '+13105550100' }] };
+      var a = await call(base, '/v1/bookings', { method: 'POST', body: body, headers: { 'Idempotency-Key': key } });
+      assert(a.status === 200, 'status ' + a.status + ' ' + JSON.stringify(a.data));
+      var b = await call(base, '/v1/bookings', { method: 'POST', body: body, headers: { 'Idempotency-Key': key } });
+      assert(b.status === 200 && (b.data.booking || b.data).orderId === a.data.booking.orderId, 'second submit did not return the same booking (could mean a double charge)');
+      var f = await call(base, '/v1/bookings/find', { method: 'POST', body: { reference: a.data.booking.bookingReference, lastName: 'traveler' } });
+      assert(f.status === 200, 'find returned ' + f.status);
+      var c = await call(base, '/v1/bookings/' + a.data.booking.orderId + '/cancel', { method: 'POST', body: { confirm: true } });
+      assert(c.status === 200, 'cancel returned ' + c.status);
+      return { note: 'booked ' + a.data.booking.bookingReference + ', double submit gave one booking, found by reference, cancelled' };
+    });
+    $('sum').textContent = counts.fail ? counts.fail + ' failed, ' + counts.pass + ' passed, ' + counts.skip + ' skipped' : 'All good: ' + counts.pass + ' passed, ' + counts.skip + ' skipped';
+    $('go').disabled = false;
+  };
+})();
+</script>
+</body>
+</html>
