@@ -41,6 +41,8 @@ const MESSAGES = {
   not_found: 'We could not find that. Check the details and try again.',
   unauthorized: 'Please sign in to continue.',
   session_expired: 'Your session ended. Please sign in again.',
+  booking_paused: 'New bookings are paused for a short while while we fix something. Your existing trips are not affected. Please try again soon.',
+  upgrade_required: 'Please update the Triprite app to keep booking.',
   bad_origin: 'Please reload the page and try again.',
 }
 export const friendly = (e) => MESSAGES[e?.code] || MESSAGES.server_error

@@ -16,6 +16,8 @@ export default function FlightDetails() {
   const [state, setState] = useState('checking')
   const [change, setChange] = useState(null)
   const [err, setErr] = useState(null)
+  const [open, setOpen] = useState(true)
+  useEffect(() => { api('/v1/config').then((c) => setOpen(c.bookingOpen !== false)).catch(() => {}) }, [])
 
   // Ask the server for the live price before the traveler commits, so the total never changes after they pay.
   useEffect(() => {
@@ -45,6 +47,7 @@ export default function FlightDetails() {
       <p className="eyebrow"><Link to={search ? `/flights?from=${search.from}&to=${search.to}&date=${search.date}&adults=${search.adults}` : '/'}>Back to results</Link></p>
       <h1 className="page-title">Your flight</h1>
       {state === 'checking' && !offer && <p className="muted"><Spinner /> Checking the latest price...</p>}
+      {!open && <Alert tone="warn">New bookings are paused for a short while while we fix something. You can still look at flights. Please check back soon. Your existing trips are not affected.</Alert>}
       {state === 'expired' && <Alert>{friendly(err)} <Link to="/">Search again</Link></Alert>}
       {state === 'error' && <Alert>{friendly(err)}</Alert>}
       {state === 'changed' && (
@@ -56,7 +59,7 @@ export default function FlightDetails() {
           <div className="panel sticky">
             <h2>Price</h2>
             <PriceBreakdown flightCents={offer.totalCents - (offer.bookingFeeCents || 0)} bookingFeeCents={offer.bookingFeeCents || 0} totalCents={offer.totalCents} currency={offer.currency} note="Seats and bags are optional and added at checkout." />
-            <button className="btn btn-block" disabled={state !== 'ready'} onClick={() => nav('/checkout')}>Continue to travelers</button>
+            <button className="btn btn-block" disabled={state !== 'ready' || !open} onClick={() => nav('/checkout')}>Continue to travelers</button>
             <p className="muted small">The fare is held while you check out. If the airline changes it, we show you before you pay.</p>
           </div>
         </div>
