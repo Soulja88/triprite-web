@@ -1,8 +1,7 @@
 ---
 deployment:
   tasks:
-    # Copies the built site into the folder of your test subdomain (test.triprite.com).
-    # Change DEPLOYPATH if you pointed the subdomain somewhere else.
-    - export DEPLOYPATH=$HOME/test.triprite.com/
+    # Copies the built site into the document root of test.triprite.com.
+    - export DEPLOYPATH=/home/phneyydjp4nj/public_html/test.triprite.com/
     - /bin/mkdir -p $DEPLOYPATH
     - /bin/cp -R assets images index.html favicon.png robots.txt tests.html .htaccess $DEPLOYPATH
